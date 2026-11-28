@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ujian Online</title>
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--text:#1d2433;--muted:#5d667a;--accent:#2f5bea;--danger:#d92d20;--bar:#fff;--line:#d9dde8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10131a;--card:#1a1f2b;--text:#eef0f6;--muted:#9aa3b8;--accent:#6c8cff;--danger:#ff6b5e;--bar:#1a1f2b;--line:#2c3345;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10131a;--card:#1a1f2b;--text:#eef0f6;--muted:#9aa3b8;--accent:#6c8cff;--danger:#ff6b5e;--bar:#1a1f2b;--line:#2c3345;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.center{min-height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
+.card{background:var(--card);max-width:480px;width:100%;padding:28px;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.12)}
+h1{font-size:1.4rem;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 16px}
+ul{color:var(--muted);padding-left:20px;line-height:1.6}
+button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:12px 20px;font-size:1rem;cursor:pointer;width:100%;margin-top:12px}
+button.alt{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.opt{display:block;text-align:left;background:var(--bg);color:var(--text);border:1px solid var(--line);margin-top:10px;padding:14px 16px}
+.opt b{display:block}
+.opt span{color:var(--muted);font-size:.9rem}
+#rules,#exam{display:none}
+#exam{height:100%;flex-direction:column}
+#bar{display:flex;justify-content:space-between;gap:8px;padding:8px 14px;background:var(--bar);font-size:.9rem;color:var(--muted)}
+#bar b{color:var(--danger)}
+#fsbar{display:none;align-items:center;justify-content:center;gap:10px;padding:6px 14px;background:#fff3cd;color:#5c4400;font-size:.85rem}
+#fsbar button{width:auto;margin:0;padding:4px 10px;font-size:.85rem}
+#done{width:auto;margin:0;padding:4px 10px;font-size:.85rem}
+#bar{align-items:center}
+#timer{font-weight:700;font-variant-numeric:tabular-nums;color:var(--text)}
+#timer.low{color:var(--danger)}
+iframe{flex:1;width:100%;border:0;background:#fff}
+#warn,#end{display:none;position:fixed;inset:0;z-index:10}
+#warn{background:rgba(0,0,0,.85)}
+#end{background:var(--bg);z-index:20}
+#warn .card{text-align:center}
+#warn h1{color:var(--danger)}
+</style>
+</head>
+<body>
+
+<div id="menu" class="center"><div class="card">
+  <h1>Ujian Online</h1>
+  <p class="sub">Pilih ujian yang akan kamu kerjakan.</p>
+  <div id="list"></div>
+</div></div>
+
+<div id="rules" class="center"><div class="card">
+  <h1 id="rTitle"></h1>
+  <ul>
+    <li>Waktu ujian <b id="dur"></b> menit dan terus berjalan, termasuk saat soal diulang.</li>
+    <li>Ujian dibuka dalam mode layar penuh.</li>
+    <li>Jangan pindah tab, membuka aplikasi lain, atau keluar dari layar penuh.</li>
+    <li>Jika keluar, soal <b>langsung diulang dari awal</b> dan jawaban yang belum dikirim hilang.</li>
+    <li>Tekan <b>Kirim</b> di akhir soal sebelum waktu habis.</li>
+  </ul>
+  <button id="go">Mulai Ujian</button>
+  <button id="back" class="alt">Kembali</button>
+</div></div>
+
+<div id="exam">
+  <div id="bar"><span>Sisa waktu: <span id="timer">--:--</span></span><span>Pelanggaran: <b id="count">0</b></span><button id="done">Sudah Kirim</button></div>
+  <div id="fsbar">Layar penuh berhenti. <button id="fsbtn">Masuk layar penuh lagi</button></div>
+  <iframe id="frame" title="Soal ujian"></iframe>
+</div>
+
+<div id="end" class="center"><div class="card" style="text-align:center">
+  <h1 id="endTitle">Waktu habis</h1>
+  <p id="endMsg">Waktu ujian telah selesai. Jika kamu sudah menekan Kirim, jawabanmu sudah tersimpan. Kamu boleh menutup halaman ini.</p>
+</div></div>
+
+<div id="warn" class="center"><div class="card">
+  <h1>Kamu keluar dari halaman ujian</h1>
+  <p>Soal telah diulang dari awal. Jumlah pelanggaran: <b id="count2">0</b></p>
+  <p class="sub" style="font-size:.85rem">Penyebab: <span id="why"></span></p>
+  <button id="again">Mulai Ulang</button>
+</div></div>
+
+<script>
+// ===== PENGATURAN UJIAN =====
+// min = lama ujian (menit). Ganti url / title / min sesuai kebutuhan.
+var EXAMS = [
+  { title: "Ujian 1", sub: "Nahwu Kelas 8",
+    url: "https://docs.google.com/forms/d/e/1FAIpQLSeoo0Im6lWupRFmBv2S8apgGGGWf12P5B-Fa7jH8stY9uw-Mg/viewform", min: 60 },
+  { title: "Ujian 2", sub: "Nadzom Maksud",
+    url: "https://docs.google.com/forms/d/e/1FAIpQLSen9TYHVgpTfLbD3dFyy8yEgtwhldRSk_U2fQIIAHohsPANQg/viewform", min: 60 },
+  { title: "Ujian 3", sub: "Nahwu Kelas 9 dan 10",
+    url: "https://docs.google.com/forms/d/e/1FAIpQLSfN3dbrsyDU96xgQ_33SZcU-ZRg9Mkg8dGdLy3I3MULUJmikw/viewform", min: 60 }
+];
+
+var $ = function(id){return document.getElementById(id)};
+var cur = null, violations = 0, running = false, finished = false, submitted = false;
+var deadline = 0, tick = null, pending = null, loads = 0;
+
+// Menu
+EXAMS.forEach(function(ex, i){
+  var b = document.createElement("button");
+  b.className = "opt";
+  b.innerHTML = "<b></b><span></span>";
+  b.firstChild.textContent = ex.title;
+  b.lastChild.textContent = ex.sub;
+  b.onclick = function(){ choose(i); };
+  $("list").appendChild(b);
+});
+function choose(i){
+  cur = EXAMS[i];
+  $("rTitle").textContent = cur.title + " (" + cur.sub + ")";
+  $("dur").textContent = cur.min;
+  $("menu").style.display = "none";
+  $("rules").style.display = "flex";
+}
+$("back").onclick = function(){
+  cur = null;
+  $("rules").style.display = "none";
+  $("menu").style.display = "flex";
+};
+
+function formSrc(){
+  var sep = cur.url.indexOf("?") > -1 ? "&" : "?";
+  return cur.url + sep + "embedded=true&t=" + Date.now();
+}
+function loadForm(){ loads = 0; $("frame").src = formSrc(); }
+function goFullscreen(){
+  var el = document.documentElement;
+  try{ var p = (el.requestFullscreen||el.webkitRequestFullscreen); if(p) p.call(el); }catch(e){}
+}
+function inFullscreen(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function exitFs(){ try{ if(inFullscreen()) (document.exitFullscreen||document.webkitExitFullscreen).call(document); }catch(e){} }
+
+$("go").onclick = function(){
+  if(!cur) return;
+  $("rules").style.display = "none";
+  $("exam").style.display = "flex";
+  goFullscreen();
+  loadForm();
+  running = true;
+  deadline = Date.now() + cur.min * 60000;
+  updateTimer();
+  tick = setInterval(updateTimer, 500);
+};
+
+function pad(n){ return (n < 10 ? "0" : "") + n; }
+function updateTimer(){
+  var left = Math.max(0, deadline - Date.now());
+  var s = Math.ceil(left / 1000);
+  var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  var t = $("timer");
+  t.textContent = (h ? h + ":" + pad(m) : pad(m)) + ":" + pad(sec);
+  t.className = s <= 300 ? "low" : "";
+  if(left <= 0) finishExam();
+}
+function showEnd(title, msg){
+  running = false;
+  clearTimeout(pending); clearInterval(tick);
+  $("frame").src = "about:blank";
+  $("warn").style.display = "none";
+  $("fsbar").style.display = "none";
+  $("endTitle").textContent = title;
+  $("endMsg").textContent = msg;
+  $("end").style.display = "block";
+  exitFs();
+}
+function finishExam(){
+  if(finished || submitted) return;
+  finished = true;
+  showEnd("Waktu habis", "Waktu ujian telah selesai. Jika kamu sudah menekan Kirim, jawabanmu sudah tersimpan. Kamu boleh menutup halaman ini.");
+}
+// Catat kapan bingkai form memuat halaman (mis. saat menekan Kirim)
+var lastLoad = 0, pendingStart = 0, paused = false;
+$("frame").addEventListener("load", function(){ lastLoad = Date.now(); });
+
+// Tombol manual setelah siswa melihat konfirmasi Google Form
+$("done").onclick = function(){
+  if(!running || finished || submitted) return;
+  paused = true;
+  var ok = confirm("Pastikan kamu sudah menekan Kirim dan melihat tulisan bahwa jawabanmu sudah direkam.\n\nSelesaikan ujian sekarang?");
+  setTimeout(function(){ paused = false; }, 500);
+  if(!ok) return;
+  submitted = true;
+  showEnd("Ujian selesai", "Terima kasih. Kamu boleh menutup halaman ini.");
+};
+
+var pendingReason = "";
+function violation(reason){
+  if(!running || finished || submitted || paused || pending) return;
+  pendingReason = reason || "";
+  // jeda agar proses Kirim tidak dihitung sebagai pelanggaran
+  pendingStart = Date.now();
+  pending = setTimeout(function(){ pending = null; doViolation(); }, 2500);
+}
+function doViolation(){
+  if(!running || finished || submitted || paused) return;
+  if(lastLoad >= pendingStart) return;   // form baru memuat halaman (Kirim), abaikan
+  running = false;
+  violations++;
+  $("count").textContent = violations;
+  $("count2").textContent = violations;
+  $("why").textContent = pendingReason;
+  loadForm();                         // reset langsung
+  $("warn").style.display = "block";
+}
+$("fsbtn").onclick = goFullscreen;
+$("again").onclick = function(){
+  if(finished || submitted) return;
+  $("warn").style.display = "none";
+  goFullscreen();
+  loadForm();
+  running = true;
+};
+
+document.addEventListener("visibilitychange", function(){ if(document.hidden) violation("pindah tab atau aplikasi"); });
+window.addEventListener("pagehide", function(){ violation("menutup atau memuat ulang halaman"); });
+["fullscreenchange","webkitfullscreenchange"].forEach(function(ev){
+  document.addEventListener(ev, function(){
+    // Keluar layar penuh bukan pelanggaran (Google Form bisa memicunya saat Berikutnya/Kirim)
+    $("fsbar").style.display = (running && !inFullscreen()) ? "flex" : "none";
+  });
+});
+window.addEventListener("beforeunload", function(e){ if(running && !finished && !submitted){ e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("contextmenu", function(e){ if(running) e.preventDefault(); });
+</script>
+</body>
+</html>
